@@ -368,10 +368,13 @@ export class Scanner {
       facts: facts.filter((fact) => fact.value),
       agents: [],
       activity: log.activity
-        .map((item) =>
+        .map((item) => ({
+          ...item,
+          body: clamp(item.body),
+          output: clamp(plain(item.output)),
           // A call without a logged result is only running while its agent is.
-          item.state === 'running' && status !== 'running' ? { ...item, state: 'ok' as const } : { ...item }
-        )
+          state: item.state === 'running' && status !== 'running' ? ('ok' as const) : item.state
+        }))
         .reverse(),
       input: clamp(log.prompt),
       output: clamp(result || log.lastText)

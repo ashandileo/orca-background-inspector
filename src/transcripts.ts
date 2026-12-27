@@ -148,6 +148,30 @@ function summarize(input: unknown): string {
   return brief(field ? text(input[field]) : JSON.stringify(input))
 }
 
+const MAX_MESSAGE = 6000
+const MAX_TOOL_TEXT = 2000
+
+const cut = (value: string, max: number): string =>
+  value.length > max ? `${value.slice(0, max)}\n…` : value
+
+/** A tool call as a person would read it: the command itself, or one field per line. */
+function toolInput(input: unknown): string {
+  if (!isObject(input)) return ''
+  const shown = text(input.command)
+    ? text(input.command)
+    : Object.entries(input)
+        .map(([name, value]) => `${name}: ${typeof value === 'string' ? value : JSON.stringify(value)}`)
+        .join('\n')
+  return cut(shown, MAX_TOOL_TEXT)
+}
+
+function toolOutput(content: unknown): string {
+  if (typeof content === 'string') return cut(content, MAX_TOOL_TEXT)
+  if (!Array.isArray(content)) return ''
+  const parts = content.filter(isObject).map((part) => text(part.text) || `[${text(part.type)}]`)
+  return cut(parts.join('\n'), MAX_TOOL_TEXT)
+}
+
 /** What one agent did, read from its own transcript. */
 export class AgentLog {
   model = ''
@@ -198,7 +222,9 @@ export class AgentLog {
       for (const block of blocks(entry)) {
         if (block.type !== 'tool_result') continue
         const call = this.activity.find((item) => item.id === block.tool_use_id)
-        if (call) call.state = block.is_error === true ? 'error' : 'ok'
+        if (!call) continue
+        call.state = block.is_error === true ? 'error' : 'ok'
+        call.output = toolOutput(block.content)
       }
       return
     }
@@ -221,6 +247,8 @@ export class AgentLog {
           kind: 'tool',
           name: text(block.name),
           summary: summarize(block.input),
+          body: toolInput(block.input),
+          output: '',
           state: 'running'
         })
       } else if (block.type === 'text' && text(block.text).trim()) {
@@ -231,6 +259,19 @@ export class AgentLog {
           kind: 'text',
           name: 'Message',
           summary: brief(text(block.text)),
+          body: cut(text(block.text), MAX_MESSAGE),
+          output: '',
+          state: 'ok'
+        })
+      } else if (block.type === 'thinking' && text(block.thinking).trim()) {
+        this.add({
+          id: `${text(entry.uuid)}:${index}`,
+          at,
+          kind: 'thinking',
+          name: 'Thinking',
+          summary: brief(text(block.thinking)),
+          body: cut(text(block.thinking), MAX_MESSAGE),
+          output: '',
           state: 'ok'
         })
       }

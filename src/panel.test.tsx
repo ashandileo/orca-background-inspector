@@ -30,6 +30,26 @@ test('opens a workflow, then one of its agents, and goes back', async () => {
   assert.deepEqual(view.refusals, [])
 })
 
+test('follows a running agent step by step', async () => {
+  const [call, ...older] = agentDetail.activity
+  let answer = agentDetail
+  view = await mount(panel, {
+    host: mockHost({ requests: { 'overview.get': () => overview, 'detail.get': ({ key }: { key: string }) => (key === workflowDetail.key ? workflowDetail : answer) } })
+  })
+  await view.press({ text: /Study the routine library/, type: 'ListItem' })
+  await view.press({ text: /verify:repo/, type: 'ListItem' })
+  assert.ok(view.find({ text: /Start from the entry point/ }))
+  // Only the call in progress is unfolded.
+  assert.equal(view.findAll({ type: 'CodeView', label: 'Input' }).length, 1)
+  assert.equal(view.findAll({ type: 'CodeView', label: 'Output' }).length, 0)
+  answer = { ...agentDetail, activity: [{ ...call!, state: 'ok', output: '9 passed' }, ...older] }
+  await new Promise((resolve) => setTimeout(resolve, 1300))
+  await view.setVisible(true)
+  assert.equal(view.findAll({ type: 'CodeView', label: 'Output' }).length, 1)
+  assert.deepEqual(view.errors, [])
+  assert.deepEqual(view.refusals, [])
+})
+
 test('hides finished work', async () => {
   view = await mount(panel, { host: host() })
   assert.ok(view.find({ text: /Start the dev server/, type: 'ListItem' }))

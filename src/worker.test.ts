@@ -158,6 +158,21 @@ test('reports live work, its details, and its end', async () => {
   const agent = (await worker.request('detail.get', { key: detail.agents[1]!.key }))!
   assert.equal(agent.input, 'Do the check')
   assert.deepEqual(agent.activity.map((a) => [a.name, a.summary, a.state]), [['Read', 'a.ts', 'running']])
+  const agentFile = join(home, 'projects', '-work-app', 's1', 'subagents', 'workflows', 'wf_1', 'agent-a2.jsonl')
+  await appendFile(
+    agentFile,
+    lines(
+      { type: 'user', timestamp: at, message: { content: [{ type: 'tool_result', tool_use_id: 'x', content: [{ type: 'text', text: 'const a = 1' }] }] } },
+      { type: 'assistant', uuid: 'u1', timestamp: at, message: { content: [{ type: 'thinking', thinking: 'Looks fine' }] } },
+      { type: 'assistant', uuid: 'u2', timestamp: at, message: { content: [{ type: 'text', text: 'All\n\ngood' }] } }
+    )
+  )
+  const later = (await worker.request('detail.get', { key: agent.key }))!
+  assert.deepEqual(later.activity.map((a) => [a.kind, a.body, a.output, a.state]), [
+    ['text', 'All\n\ngood', '', 'ok'],
+    ['thinking', 'Looks fine', '', 'ok'],
+    ['tool', 'file_path: a.ts', 'const a = 1', 'ok']
+  ])
   const shell = (await worker.request('detail.get', { key: 's1/shell/b1' }))!
   assert.equal(shell.output, 'ready\n100%\n')
   assert.equal(await worker.request('detail.get', { key: 's1/shell/../../etc' }), null)

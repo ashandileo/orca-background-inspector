@@ -20,6 +20,7 @@ import {
   Stack,
   Switch,
   Text,
+  update,
   type IconName,
   type PanelContext,
   type Tone
@@ -27,12 +28,18 @@ import {
 import type { Activity, AgentRow, Detail, Kind, Overview, Status, TaskRow } from './protocol'
 
 const REFRESH = 2000
+/** An opened task is being watched: follow it closely. */
+const REFRESH_OPENED = 1000
+/** Lines of a running command shown without scrolling. */
+const LIVE_LINES = 25
 
 const overview = atom<Overview | null>(null)
 const detail = atom<Detail | null>(null)
 /** Keys of the opened task and, inside a workflow, the opened agent. */
 const route = atom<string[]>([])
 const problem = atom('')
+/** Tool calls the person opened or closed, by id. */
+const toggled = atom<Record<string, boolean>>({})
 const showFinished = atom('showFinished', true, { persist: 'plugin' })
 
 const LABEL: Record<Status, string> = {
@@ -53,10 +60,12 @@ const ICON: Record<Kind, IconName> = { workflow: 'layers', agent: 'agent', shell
 
 let busy = false
 let last = ''
+let askedAt = 0
 
 async function refresh(): Promise<void> {
   if (busy) return
   busy = true
+  askedAt = Date.now()
   const key = read(route).at(-1)
   try {
     const answer = key
@@ -87,6 +96,7 @@ function go(keys: string[]): void {
   set(route, keys)
   set(detail, null)
   set(problem, '')
+  set(toggled, {})
   last = ''
   void refresh()
 }
@@ -96,8 +106,9 @@ export function setup(ctx: PanelContext): () => void {
   last = ''
   void refresh()
   const timer = setInterval(() => {
-    if (read(ctx.visible)) void refresh()
-  }, REFRESH)
+    const due = read(route).length > 0 || Date.now() - askedAt >= REFRESH - 100
+    if (due && read(ctx.visible)) void refresh()
+  }, REFRESH_OPENED)
   return () => clearInterval(timer)
 }
 
@@ -216,27 +227,93 @@ function Agents({ agents }: { agents: AgentRow[] }) {
   )
 }
 
-function Step({ item }: { item: Activity }) {
+function ToolCall({ item, newest }: { item: Activity; newest: boolean }) {
+  // Follows the work by itself until the person opens or closes this call.
+  const open = read(toggled)[item.id] ?? (newest || item.state === 'running')
   return (
-    <ListItem title={item.name} description={item.summary || undefined} icon={item.kind === 'tool' ? 'wrench' : 'bot'}>
+    <Collapsible
+      title={item.name}
+      description={item.summary || undefined}
+      open={open}
+      onChange={(next) => update(toggled, (all) => ({ ...all, [item.id]: next }))}
+    >
+      {open ? (
+        <Stack gap="xs">
+          {item.body ? (
+            <CodeView
+              label="Input"
+              code={item.body}
+              language={item.name === 'Bash' ? 'shellscript' : undefined}
+              wrap
+              maxHeight="sm"
+            />
+          ) : null}
+          {item.output ? <CodeView label="Output" code={item.output} wrap maxHeight="md" /> : null}
+        </Stack>
+      ) : null}
+    </Collapsible>
+  )
+}
+
+function Step({ item, newest }: { item: Activity; newest: boolean }) {
+  return (
+    <Stack gap="xs">
       <Row gap="xs">
+        {item.kind === 'tool' ? null : (
+          <Text size="xs" weight="medium" muted>
+            {item.name}
+          </Text>
+        )}
         {item.state === 'running' ? <State status="running" /> : null}
         {item.state === 'error' ? <Badge tone="danger">Error</Badge> : null}
         <Text muted size="xs">
           <RelativeTime at={item.at} format="short" />
         </Text>
       </Row>
-    </ListItem>
+      {item.kind === 'tool' ? <ToolCall item={item} newest={newest} /> : null}
+      {item.kind === 'text' ? <Markdown content={item.body} /> : null}
+      {item.kind === 'thinking' ? (
+        <Text muted size="sm">
+          {item.body}
+        </Text>
+      ) : null}
+    </Stack>
+  )
+}
+
+/** Newest first: a panel cannot scroll itself, so new steps must land where the person looks. */
+function Live({ data }: { data: Detail }) {
+  const running = data.status === 'running'
+  return (
+    <Stack gap="md">
+      <Heading level={3}>{running ? 'Live' : 'Activity'}</Heading>
+      {running && data.activity[0]?.state !== 'running' ? <Spinner label="Working" /> : null}
+      {data.activity.map((item, index) => (
+        <Step key={item.id} item={item} newest={running && index === 0} />
+      ))}
+    </Stack>
   )
 }
 
 function Output({ data }: { data: Detail }) {
-  if (data.kind === 'shell')
-    return <CodeView label="Output" code={data.output || '(no output yet)'} wrap maxHeight="lg" />
-  if (!data.output) return null
+  if (data.kind === 'shell') {
+    const lines = data.output.trimEnd().split('\n')
+    if (data.status !== 'running' || lines.length <= LIVE_LINES)
+      return <CodeView label="Output" code={data.output || '(no output yet)'} wrap maxHeight="lg" />
+    return (
+      <Stack gap="sm">
+        <CodeView label="Latest output" code={lines.slice(-LIVE_LINES).join('\n')} wrap maxHeight="none" />
+        <Collapsible title="Earlier output">
+          <CodeView label="Earlier output" code={lines.slice(0, -LIVE_LINES).join('\n')} wrap maxHeight="lg" />
+        </Collapsible>
+      </Stack>
+    )
+  }
+  // While it runs, the latest message is already in the live steps.
+  if (!data.output || data.status === 'running') return null
   const isJson = /^\s*[[{]/.test(data.output)
   return (
-    <Collapsible title={data.status === 'running' ? 'Latest message' : 'Result'} defaultOpen>
+    <Collapsible title="Result" defaultOpen>
       {isJson ? (
         <CodeView label="Result" code={data.output} language="json" wrap maxHeight="lg" />
       ) : (
@@ -280,15 +357,8 @@ function Opened() {
             </Collapsible>
           ) : null}
           <Output key={`output:${data.key}`} data={data} />
-          {data.activity.length > 0 ? (
-            <Stack gap="xs">
-              <Heading level={3}>Activity</Heading>
-              <List label="Activity">
-                {data.activity.map((item) => (
-                  <Step key={item.id} item={item} />
-                ))}
-              </List>
-            </Stack>
+          {data.kind === 'agent' && (data.status === 'running' || data.activity.length > 0) ? (
+            <Live data={data} />
           ) : null}
         </Stack>
       )}

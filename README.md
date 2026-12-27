@@ -5,8 +5,8 @@ and agent, subagents, and background shell commands with their output.
 
 - **Background panel** (right sidebar): work of the chat that is open in Orca, and only that one.
   With a file or terminal in front it keeps the chat used last in that workspace. Open a workflow
-  to see its agents, and an agent to see its tool calls, prompt, tokens and result. Refreshes every
-  2 seconds.
+  to see its agents, and an agent to follow it live: its messages, thinking and tool calls with
+  their input and output, newest first. An opened task refreshes every second, the list every 2.
 - **Status bar:** how many tasks of the open chat are running. Press it to show the panel.
 
 It cannot stop or change a task.
@@ -53,6 +53,8 @@ These files are internal to Orca and Claude Code, so an update can change them. 
 - Claude Code on this machine only: no Codex, SSH or cloud sessions.
 - Claude running in a terminal tab is not followed, only Orca chats.
 - The last 32 MB of a transcript, and the 50 newest finished tasks.
+- Steps appear once Claude Code logs them: whole messages, not word by word. A subagent's command
+  shows its output when it ends. Long texts are cut, and only the newest 60 steps are kept.
 - `Monitor` tasks and shell commands started by a subagent are not listed.
 - Tokens are the size of an agent's latest turn, close to Claude Code's own count.
 - "No result" means the session closed before an outcome was logged.

@@ -37,9 +37,13 @@ export type AgentRow = {
 export type Activity = {
   id: string
   at: number
-  kind: 'tool' | 'text'
+  kind: 'tool' | 'text' | 'thinking'
   name: string
   summary: string
+  /** The whole message or thought, or what the tool was called with. Long ones are cut. */
+  body: string
+  /** What the tool answered, empty until it did. */
+  output: string
   state: 'running' | 'ok' | 'error'
 }
 
