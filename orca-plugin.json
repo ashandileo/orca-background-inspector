@@ -1,0 +1,42 @@
+{
+  "manifestVersion": 2,
+  "id": "background-inspector",
+  "name": "Background Inspector",
+  "version": "0.1.0",
+  "description": "See what Claude Code's background workflows, subagents and shell commands are doing in the open chat. Reads local files only and never changes them.",
+  "license": "MIT",
+  "repository": "https://github.com/ashandileo/orca-background-inspector",
+  "engines": {
+    "orca": ">=1.4.318"
+  },
+  "execution": "trusted-worker",
+  "pluginApi": 1,
+  "main": "src/worker.ts",
+  "contributes": {
+    "panels": [
+      {
+        "id": "background",
+        "title": "Background",
+        "icon": "activity",
+        "entry": "src/panel.tsx",
+        "ui": "components"
+      }
+    ],
+    "commands": [
+      {
+        "id": "open",
+        "title": "Background Inspector: Show panel"
+      }
+    ],
+    "statusBarItems": [
+      {
+        "id": "running",
+        "text": "0 running",
+        "icon": "activity",
+        "tooltip": "Claude background work",
+        "command": "open"
+      }
+    ]
+  },
+  "capabilities": []
+}
