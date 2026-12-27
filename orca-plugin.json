@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "background-inspector",
   "name": "Background Inspector",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "See what Claude Code's background workflows, subagents and shell commands are doing in the open chat. Reads local files only and never changes them.",
   "license": "MIT",
   "repository": "https://github.com/ashandileo/orca-background-inspector",
