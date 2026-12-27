@@ -6,6 +6,24 @@
   "description": "See what Claude Code's background workflows, subagents and shell commands are doing in the open chat. Reads local files only and never changes them.",
   "license": "MIT",
   "repository": "https://github.com/ashandileo/orca-background-inspector",
+  "cover": {
+    "path": "images/cover.png",
+    "alt": "The Background panel listing a running workflow, subagent and dev server above finished tasks"
+  },
+  "screenshots": [
+    {
+      "path": "images/workflow.png",
+      "alt": "An opened workflow with its agents grouped by phase, each with status, tokens and tool calls",
+      "caption": "Every agent of a workflow, by phase",
+      "theme": "dark"
+    },
+    {
+      "path": "images/agent.png",
+      "alt": "An opened agent with its running Bash call, the command it runs and its latest message",
+      "caption": "One agent, followed live",
+      "theme": "dark"
+    }
+  ],
   "engines": {
     "orca": ">=1.4.318"
   },
